@@ -1,3 +1,5 @@
 #Ignore all files with no extension - binary files/executables
 *
 !*.*
+!*/
+build
