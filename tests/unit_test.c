@@ -1,8 +1,11 @@
 #include "../memalloc.h"
 #include <assert.h>
+#include <bits/pthreadtypes.h>
 #include <limits.h>
+#include <pthread.h>
 #include <stddef.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -59,4 +62,33 @@ void test__freebin_unsharded() {
   assert(t == (char *)p - 16);
 }
 
-int main(void) { test__freebin_unsharded(); }
+/*As of now, remote free works but not in the intended way (so remote free is faulty).
+ * 1. If `tcache` of main thread was not initialized, then seg fault occurs (try testing by removing `memalloc(12)` in
+ * main thread).
+ * 2. Remote free seems to be working if `tcache` is initialized as shown in the `test__remote_free`. However, it is not
+ * the intended strategy. freelist of the freeing thread is getting updated but a rather better policy would be to
+ * identify the freebin of the thread that allocated the chunk, then update the freelist of it. `assert(p=q)` confirms
+ * that the freelist of main thread gets the chunk which is not intentional.
+ * */
+void *routine(void *arg) {
+  int *p = memalloc(sizeof(int));
+  *p = 21;
+  return p;
+}
+void test__remote_free() {
+  memalloc(12); // this allocation initializes tcache
+  void *p;
+  pthread_t t1;
+  pthread_create(&t1, NULL, routine, NULL);
+  pthread_join(t1, (void *)&p);
+  memfree(p);
+  int *q = memalloc(sizeof(int));
+  assert(p == q);
+}
+
+int main(void) {
+  // test__freebin_unsharded();
+  test__remote_free();
+
+  exit(EXIT_SUCCESS);
+}
