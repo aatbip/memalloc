@@ -38,7 +38,9 @@ size_t c_write(char *s) {
 
 /*Freelist is unsharded i.e. it can connect chunks in two different fastbins of same size class and tcache. The two
  * fastbins can be spatially away from each other thus spatial locality is not followed.
- * Unsharded freelist can also definitely cause false sharing.
+ * Unsharded freelist can also definitely cause false sharing?-I don't think false sharing can happen here because
+ * false sharing happens if cache line is shared between two threads on two diff CPUs. However, in this case, freelist
+ * is shared only between chunks of same size class and thread.
  * */
 void test__freebin_unsharded() {
   // chunks at freebin[1] block are allocated for 16 times
