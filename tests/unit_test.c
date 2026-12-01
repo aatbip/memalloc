@@ -1,28 +1,39 @@
 #include "../memalloc.h"
+#include <limits.h>
+#include <stddef.h>
 #include <stdio.h>
+#include <string.h>
+#include <unistd.h>
+
+/*Helper function that converts integer to string literal and writes it to stdout.
+ * This function doesn't allocate internally and should be used for debugging
+ * for benchmarks. Avoid using `printf` which allocates internally and can result
+ * in increased memory uses which is non traceable through memalloc during tests and benchmarks.*/
+size_t n_write(int n) {
+  char r[10]; // INT_MAX is 10 characters
+  char *end = r + 10;
+  char *q = end;
+  unsigned _n = n < 0 ? 0u - n : n;
+  *(--q) = '\n';
+  while (_n) {
+    *(--q) = '0' + (_n % 10);
+    _n /= 10;
+  }
+  if (n < 0)
+    *(--q) = '-';
+  return write(STDOUT_FILENO, q, end - q);
+}
 
 int main(void) {
-  int *p;
-  for (int i = 0; i < 16; i++) {
-    if (i == 14) {
-      int *s = memalloc(sizeof(int));
-      *s = 99;
-    } else if (i == 15) {
-      p = memalloc(sizeof(int));
-      printf("here: %p\n", p);
-      *p = 221;
-    } else
-      memalloc(sizeof(int));
+  int *p = memalloc(sizeof(int));
+  for (int i = 0; i < 15; i++) {
+    memalloc(sizeof(int));
   }
-  int *a = memalloc(sizeof(int));
-  int *b = memalloc(sizeof(int));
-  memfree(a);
-  memfree(b);
+  int *q = memalloc(sizeof(int));
   memfree(p);
-
-  printf("p: %p\n", p);
-  int *t = memalloc(sizeof(int));
-  printf("res: %d\n", *(int *)((char *)t - 32));
-
+  memfree(q);
+  void *h;
+  memcpy(&h, q, 8);
+  n_write(h == (char *)p - 16);
   return 0;
 }
