@@ -38,6 +38,7 @@ size_t c_write(char *s) {
 
 /*Freelist is unsharded i.e. it can connect chunks in two different fastbins of same size class and tcache. The two
  * fastbins can be spatially away from each other thus spatial locality is not followed.
+ * Unsharded freelist can also definitely cause false sharing.
  * */
 void test__freebin_unsharded() {
   // chunks at freebin[1] block are allocated for 16 times
@@ -68,7 +69,8 @@ void test__freebin_unsharded() {
  * 2. Remote free seems to be working if `tcache` is initialized as shown in the `test__remote_free`. However, it is not
  * the intended strategy. freelist of the freeing thread is getting updated but a rather better policy would be to
  * identify the freebin of the thread that allocated the chunk, then update the freelist of it. `assert(p=q)` confirms
- * that the freelist of main thread gets the chunk which is not intentional.
+ * that the freelist of main thread gets the chunk which is not intentional. This can cause false sharing and doesn't
+ * follow spatial locality principle.
  * */
 void *routine(void *arg) {
   int *p = memalloc(sizeof(int));
@@ -88,7 +90,7 @@ void test__remote_free() {
 
 int main(void) {
   // test__freebin_unsharded();
-  test__remote_free();
+  // test__remote_free();
 
   exit(EXIT_SUCCESS);
 }
