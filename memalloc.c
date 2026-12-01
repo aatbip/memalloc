@@ -14,8 +14,9 @@
 #include <threads.h>
 #include <unistd.h>
 
-#define PAGE_SIZE 4096           // 4K
-#define FASTBIN_ARENA_SIZE 65536 // 64K
+#define PAGE_SIZE 4096               // 4K
+#define FASTBIN_ARENA_SIZE 65536     // 64K
+#define FASTBIN_ARENA_HEADER_SIZE 16 // 16 bytes
 
 #define MIN_CHUNK_SIZE 16
 #define CHUNK_PAD 8 // 8 bytes padding in chunk for alignment to 16 bytes boundary
@@ -96,9 +97,14 @@ static memalloc_ctx_t memalloc_ctx = {.once = PTHREAD_ONCE_INIT};
 /*Returns a block of `size` bytes from the current 64KB fastbin arena*/
 static void *get_block_fastbin_arena(size_t size) {
   pthread_mutex_lock(&memalloc_ctx.mtx_memalloc_ctx_t);
+  /*This is the case when 64KB arena can't handle the request due to insufficient space in the arena.*/
   if (__builtin_expect(
           (char *)memalloc_ctx.fastbin_arena_top + size > (char *)memalloc_ctx.fastbin_arena + FASTBIN_ARENA_SIZE, 0)) {
-    /*todo:This is the case when 64KB arena can't handle the request due to insufficient space.*/
+
+    void *block = mmap(NULL, FASTBIN_ARENA_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+    if (block == MAP_FAILED) {
+      err_exit("mmap");
+    };
   }
   void *block = memalloc_ctx.fastbin_arena_top;
   memalloc_ctx.fastbin_arena_top = (char *)memalloc_ctx.fastbin_arena_top + size;
@@ -240,8 +246,8 @@ void *init_tcache() {
       if (block == MAP_FAILED) {
         err_exit("mmap");
       };
-      memalloc_ctx.fastbin_arena = block;
-      memalloc_ctx.fastbin_arena_top = block;
+      memalloc_ctx.fastbin_arena = (char *)(block + FASTBIN_ARENA_HEADER_SIZE);
+      memalloc_ctx.fastbin_arena_top = (char *)(block + FASTBIN_ARENA_HEADER_SIZE);
     }
 
     pthread_mutex_unlock(&memalloc_ctx.mtx_memalloc_ctx_t);

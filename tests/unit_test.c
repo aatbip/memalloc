@@ -94,5 +94,8 @@ int main(void) {
   // test__freebin_unsharded();
   // test__remote_free();
 
+  for (int i = 0; i < 64; i++) {
+    memalloc(1024);
+  }
   exit(EXIT_SUCCESS);
 }
