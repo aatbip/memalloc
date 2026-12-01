@@ -1,4 +1,5 @@
 #include "../memalloc.h"
+#include <assert.h>
 #include <limits.h>
 #include <stddef.h>
 #include <stdio.h>
@@ -32,17 +33,27 @@ size_t c_write(char *s) {
   return write(STDOUT_FILENO, buf, n + 1);
 }
 
-int main(void) {
+void test__freebin_unsharded() {
+  // chunks at freebin[1] block are allocated for 16 times
   int *p = memalloc(sizeof(int));
-  for (int i = 0; i < 15; i++) {
+  for (int i = 2; i <= 15; i++) {
     memalloc(sizeof(int));
   }
+
+  // This call should create another block in fastbin arena for freebin[1] chunks
   int *q = memalloc(sizeof(int));
+
   memfree(p);
+  // head -> q -> p
   memfree(q);
-  void *h;
-  memcpy(&h, q, 8);
-  n_write(h == (char *)p - 16);
-  c_write("hesfjoi");
-  return 0;
+
+  void *t;
+  memcpy(&t, q, sizeof(void *));
+
+  // `q` should point to the head of `p` even though they are different fastbin[] blocks of the same size class and
+  // same tcache. However, they can be far away from each other if other size classes or threads have allocated in
+  // between. Unsharded freelist doesn't follow spatial locality.
+  assert(t == (char *)p - 16);
 }
+
+int main(void) { test__freebin_unsharded(); }
