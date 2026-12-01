@@ -105,6 +105,9 @@ static void *get_block_fastbin_arena(size_t size) {
     if (block == MAP_FAILED) {
       err_exit("mmap");
     };
+    *(void **)(block) = memalloc_ctx.fastbin_arena;
+    memalloc_ctx.fastbin_arena = block;
+    memalloc_ctx.fastbin_arena_top = (char *)block + FASTBIN_ARENA_HEADER_SIZE;
   }
   void *block = memalloc_ctx.fastbin_arena_top;
   memalloc_ctx.fastbin_arena_top = (char *)memalloc_ctx.fastbin_arena_top + size;
@@ -246,8 +249,11 @@ void *init_tcache() {
       if (block == MAP_FAILED) {
         err_exit("mmap");
       };
-      memalloc_ctx.fastbin_arena = (char *)(block + FASTBIN_ARENA_HEADER_SIZE);
+      *(void **)(block) = NULL;
+      memalloc_ctx.fastbin_arena = block;
       memalloc_ctx.fastbin_arena_top = (char *)(block + FASTBIN_ARENA_HEADER_SIZE);
+      printf("fastbinn1: %p\n", memalloc_ctx.fastbin_arena);
+      printf("null: %p\n", *(void **)memalloc_ctx.fastbin_arena);
     }
 
     pthread_mutex_unlock(&memalloc_ctx.mtx_memalloc_ctx_t);
