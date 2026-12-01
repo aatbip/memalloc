@@ -33,6 +33,9 @@ size_t c_write(char *s) {
   return write(STDOUT_FILENO, buf, n + 1);
 }
 
+/*Freelist is unsharded i.e. it can connect chunks in two different fastbins of same size class and tcache. The two
+ * fastbins can be spatially away from each other thus spatial locality is not followed.
+ * */
 void test__freebin_unsharded() {
   // chunks at freebin[1] block are allocated for 16 times
   int *p = memalloc(sizeof(int));
