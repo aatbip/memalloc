@@ -24,6 +24,14 @@ size_t n_write(int n) {
   return write(STDOUT_FILENO, q, end - q);
 }
 
+size_t c_write(char *s) {
+  size_t n = strlen(s);
+  char buf[n + 1];
+  memcpy(buf, s, n);
+  buf[n] = '\n';
+  return write(STDOUT_FILENO, buf, n + 1);
+}
+
 int main(void) {
   int *p = memalloc(sizeof(int));
   for (int i = 0; i < 15; i++) {
@@ -35,5 +43,6 @@ int main(void) {
   void *h;
   memcpy(&h, q, 8);
   n_write(h == (char *)p - 16);
+  c_write("hesfjoi");
   return 0;
 }
