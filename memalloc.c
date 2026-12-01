@@ -94,20 +94,36 @@ typedef struct _memalloc_ctx {
 
 static memalloc_ctx_t memalloc_ctx = {.once = PTHREAD_ONCE_INIT};
 
+void *memalloc_mmap(size_t size) {
+  void *block = mmap(NULL, FASTBIN_ARENA_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  if (block == MAP_FAILED) {
+    err_exit("mmap");
+  };
+  return block;
+}
+
+/* Initializes fastbin arena of 64 KB, adds 16 bytes padding in the beginning of mmap'ed block for header field that is
+ * used to maintain linkedlist to connect multiple fastbin arenas. Newly created arena comes in the front while firstly
+ * created arena points at NULL.
+ * */
+void init_fastbin_arena() {
+  void *block = memalloc_mmap(FASTBIN_ARENA_SIZE);
+  if (!memalloc_ctx.fastbin_arena) {
+    *(void **)(block) = NULL;
+  } else {
+    *(void **)(block) = memalloc_ctx.fastbin_arena;
+  }
+  memalloc_ctx.fastbin_arena = block;
+  memalloc_ctx.fastbin_arena_top = (char *)(block + FASTBIN_ARENA_HEADER_SIZE); // leave 16 bytes for header
+}
+
 /*Returns a block of `size` bytes from the current 64KB fastbin arena*/
 static void *get_block_fastbin_arena(size_t size) {
   pthread_mutex_lock(&memalloc_ctx.mtx_memalloc_ctx_t);
   /*This is the case when 64KB arena can't handle the request due to insufficient space in the arena.*/
   if (__builtin_expect(
           (char *)memalloc_ctx.fastbin_arena_top + size > (char *)memalloc_ctx.fastbin_arena + FASTBIN_ARENA_SIZE, 0)) {
-
-    void *block = mmap(NULL, FASTBIN_ARENA_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-    if (block == MAP_FAILED) {
-      err_exit("mmap");
-    };
-    *(void **)(block) = memalloc_ctx.fastbin_arena;
-    memalloc_ctx.fastbin_arena = block;
-    memalloc_ctx.fastbin_arena_top = (char *)block + FASTBIN_ARENA_HEADER_SIZE;
+    init_fastbin_arena();
   }
   void *block = memalloc_ctx.fastbin_arena_top;
   memalloc_ctx.fastbin_arena_top = (char *)memalloc_ctx.fastbin_arena_top + size;
@@ -194,7 +210,7 @@ void *get_tcache_block() {
 void *tcache_pages_mmap() {
   int s = sizeof(th_cache_t);
   int tcache_pages = (memalloc_ctx.nproc * s + PAGE_SIZE - 1) / PAGE_SIZE; // required vm pages
-  void *block = mmap(NULL, PAGE_SIZE * tcache_pages, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  void *block = memalloc_mmap(PAGE_SIZE * tcache_pages);
   if (block == MAP_FAILED) {
     err_exit("mmap");
   };
@@ -245,15 +261,7 @@ void *init_tcache() {
     /*Mmap 64KB arena.
      * Todo: handle the case when this arena is full. Where to do it? */
     if (!memalloc_ctx.fastbin_arena) {
-      void *block = mmap(NULL, FASTBIN_ARENA_SIZE, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
-      if (block == MAP_FAILED) {
-        err_exit("mmap");
-      };
-      *(void **)(block) = NULL;
-      memalloc_ctx.fastbin_arena = block;
-      memalloc_ctx.fastbin_arena_top = (char *)(block + FASTBIN_ARENA_HEADER_SIZE);
-      printf("fastbinn1: %p\n", memalloc_ctx.fastbin_arena);
-      printf("null: %p\n", *(void **)memalloc_ctx.fastbin_arena);
+      init_fastbin_arena();
     }
 
     pthread_mutex_unlock(&memalloc_ctx.mtx_memalloc_ctx_t);
