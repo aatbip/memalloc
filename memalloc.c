@@ -120,9 +120,10 @@ void init_fastbin_arena() {
 /*Returns a block of `size` bytes from the current 64KB fastbin arena*/
 static void *get_block_fastbin_arena(size_t size) {
   pthread_mutex_lock(&memalloc_ctx.mtx_memalloc_ctx_t);
+  void *arena_end = memalloc_ctx.fastbin_arena + FASTBIN_ARENA_SIZE;
+  size_t remaining = (size_t)((char *)arena_end - (char *)memalloc_ctx.fastbin_arena_top);
   /*This is the case when 64KB arena can't handle the request due to insufficient space in the arena.*/
-  if (__builtin_expect(
-          (char *)memalloc_ctx.fastbin_arena_top + size > (char *)memalloc_ctx.fastbin_arena + FASTBIN_ARENA_SIZE, 0)) {
+  if (__builtin_expect(size > remaining, 0)) {
     init_fastbin_arena();
   }
   void *block = memalloc_ctx.fastbin_arena_top;
